@@ -2,21 +2,68 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { theme } from "../../theme/theme";
 
+function formatValue(value, targetType) {
+  if (targetType === "duration") {
+    const minutes = Math.floor(value / 60);
+    const seconds = value % 60;
+
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
+  }
+
+  if (targetType === "distance") {
+    return value >= 1000
+      ? `${(value / 1000).toFixed(2)} km`
+      : `${value} m`;
+  }
+
+  return `${value} steps`;
+}
+
 export default function QuestProgress({
-  steps,
-  targetSteps,
-  isChecking,
-  errorMessage,
+  steps = 0,
+  targetSteps = 1,
+  progressValue,
+  targetValue,
+  targetType = "steps",
+  isChecking = false,
+  isMoving = false,
+  errorMessage = "",
 }) {
-  const safeTarget = Math.max(1, targetSteps);
-  const progress = Math.min(Math.max(steps / safeTarget, 0), 1);
+  const currentValue = Math.max(
+    0,
+    Math.floor(progressValue ?? steps),
+  );
+
+  const goal = Math.max(
+    1,
+    Math.floor(targetValue ?? targetSteps),
+  );
+
+  const progress = Math.min(currentValue / goal, 1);
   const percentage = Math.floor(progress * 100);
-  const isCompleted = steps >= safeTarget;
+  const isCompleted = currentValue >= goal;
+
+  const label =
+    targetType === "duration"
+      ? "Walking time"
+      : targetType === "distance"
+        ? "Walking distance"
+        : "Step progress";
+
+  let message = "Keep this quest screen open while walking.";
+
+  if (isCompleted) {
+    message = "Goal reached! Waiting for saved progress before completion.";
+  } else if (targetType !== "steps") {
+    message = isMoving
+      ? "Movement detected. Your progress is being tracked."
+      : "Waiting for walking movement and an accurate GPS signal.";
+  }
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.label}>Walking progress</Text>
+        <Text style={styles.label}>{label}</Text>
         <Text style={styles.percentage}>{percentage}%</Text>
       </View>
 
@@ -24,11 +71,11 @@ export default function QuestProgress({
         style={styles.track}
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel="Walking quest progress"
+        accessibilityLabel={label}
         accessibilityValue={{
           min: 0,
-          max: safeTarget,
-          now: Math.min(steps, safeTarget),
+          max: goal,
+          now: Math.min(currentValue, goal),
         }}
       >
         <View
@@ -40,12 +87,22 @@ export default function QuestProgress({
         />
       </View>
 
-      <Text style={styles.steps}>
-        {steps} / {safeTarget} steps
+      <Text style={styles.value}>
+        {formatValue(currentValue, targetType)}
+        {" / "}
+        {formatValue(goal, targetType)}
       </Text>
 
+      {targetType === "duration" && (
+        <Text style={styles.message}>
+          Time counts only for GPS segments detected as walking.
+        </Text>
+      )}
+
       {isChecking && (
-        <Text style={styles.message}>Checking step counter...</Text>
+        <Text style={styles.message}>
+          Checking permissions and tracking...
+        </Text>
       )}
 
       {errorMessage !== "" && (
@@ -53,11 +110,7 @@ export default function QuestProgress({
       )}
 
       {!isChecking && !errorMessage && (
-        <Text style={styles.message}>
-          {isCompleted
-            ? "Goal reached! You can complete your quest."
-            : "Keep the app open while walking to count your steps."}
-        </Text>
+        <Text style={styles.message}>{message}</Text>
       )}
     </View>
   );
@@ -77,10 +130,10 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   label: {
+    flex: 1,
     color: theme.colors.text,
     fontSize: theme.fontSize.body,
     fontWeight: "600",
-    flex: 1,
   },
   percentage: {
     color: theme.colors.primary,
@@ -101,7 +154,7 @@ const styles = StyleSheet.create({
   completedFill: {
     backgroundColor: theme.colors.success,
   },
-  steps: {
+  value: {
     color: theme.colors.textBright,
     fontSize: theme.fontSize.subtitle,
     fontWeight: "700",

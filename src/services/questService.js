@@ -86,9 +86,10 @@ export async function createPersonalQuest({
   targetType = null,
   targetValue = null,
 }) {
-  validateQuestTarget(targetType, targetValue);
+  validateQuestTarget(attribute, targetType, targetValue);
 
-  const { data: authData, error: authError } = await supabase.auth.getUser();
+  const { data: authData, error: authError } =
+    await supabase.auth.getUser();
 
   if (authError) throw authError;
 
@@ -112,7 +113,8 @@ export async function createPersonalQuest({
 }
 
 export async function getPersonalQuests() {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
+  const { data: authData, error: authError } =
+    await supabase.auth.getUser();
 
   if (authError) throw authError;
 
@@ -203,7 +205,7 @@ export async function updatePersonalQuest(
     targetValue = null,
   },
 ) {
-  validateQuestTarget(targetType, targetValue);
+  validateQuestTarget(attribute, targetType, targetValue);
 
   const { data, error } = await supabase
     .from("quests")
@@ -246,17 +248,26 @@ export async function deletePersonalQuest(questId) {
   }
 }
 
-function validateQuestTarget(targetType, targetValue) {
+function validateQuestTarget(attribute, targetType, targetValue) {
   if (targetType === null && targetValue === null) {
     return;
   }
 
+  if (attribute !== "Endurance") {
+    throw new Error(
+      "Steps, distance, and walking time are available only for Endurance.",
+    );
+  }
+
+  if (!["steps", "distance", "duration"].includes(targetType)) {
+    throw new Error("Choose a valid quest type.");
+  }
+
   if (
-    targetType !== "steps" ||
     !Number.isSafeInteger(targetValue) ||
     targetValue < 1 ||
     targetValue > 2147483647
   ) {
-    throw new Error("Enter a valid positive whole number of steps.");
+    throw new Error("Enter a valid positive whole number for the goal.");
   }
 }

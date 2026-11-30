@@ -23,68 +23,87 @@ const ATTRIBUTES = [
   "Creativity",
 ];
 
+const TRACKED_TYPES = ["steps", "distance", "duration"];
+
+const TARGET_FIELDS = {
+  steps: {
+    label: "Step goal",
+    placeholder: "For example, 500",
+    hint: "Steps count while this quest screen is open.",
+  },
+  distance: {
+    label: "Distance goal (meters)",
+    placeholder: "For example, 1000",
+    hint: "1000 meters = 1 kilometer. GPS tracks your walking distance.",
+  },
+  duration: {
+    label: "Walking time (seconds)",
+    placeholder: "For example, 600",
+    hint: "600 seconds = 10 minutes. Only detected walking time counts.",
+  },
+};
+
 export default function CreateQuestScreen({ navigation, route }) {
   const quest = route.params?.quest;
   const isEditing = Boolean(quest?.id);
 
-  const initialIsStepQuest =
+  const initialType =
     quest?.attribute === "Endurance" &&
-    quest?.target_type === "steps";
+    TRACKED_TYPES.includes(quest?.target_type)
+      ? quest.target_type
+      : "manual";
 
   const [title, setTitle] = useState(quest?.title ?? "");
   const [description, setDescription] = useState(quest?.description ?? "");
   const [attribute, setAttribute] = useState(quest?.attribute ?? "");
+  const [questType, setQuestType] = useState(initialType);
 
-  const [questType, setQuestType] = useState(
-    initialIsStepQuest ? "steps" : "manual",
-  );
-
-  const [targetSteps, setTargetSteps] = useState(
-    initialIsStepQuest ? String(quest.target_value) : "",
+  const [targetInput, setTargetInput] = useState(
+    initialType !== "manual" ? String(quest.target_value) : "",
   );
 
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
 
   const isEndurance = attribute === "Endurance";
-  const isStepQuest = isEndurance && questType === "steps";
+  const isTrackedQuest =
+    isEndurance && TRACKED_TYPES.includes(questType);
 
-  const trimmedSteps = targetSteps.trim();
-  const stepsNumber = Number(trimmedSteps);
+  const targetField = isTrackedQuest
+    ? TARGET_FIELDS[questType]
+    : null;
 
-  const hasValidSteps =
-    /^\d+$/.test(trimmedSteps) &&
-    Number.isSafeInteger(stepsNumber) &&
-    stepsNumber > 0 &&
-    stepsNumber <= 2147483647;
+  const trimmedTarget = targetInput.trim();
+  const targetNumber = Number(trimmedTarget);
 
-  const showStepsError =
-    isStepQuest && trimmedSteps !== "" && !hasValidSteps;
+  const hasValidTarget =
+    /^\d+$/.test(trimmedTarget) &&
+    Number.isSafeInteger(targetNumber) &&
+    targetNumber > 0 &&
+    targetNumber <= 2147483647;
+
+  const showTargetError =
+    isTrackedQuest && trimmedTarget !== "" && !hasValidTarget;
 
   const canSave = Boolean(
     title.trim() &&
     description.trim() &&
     ATTRIBUTES.includes(attribute) &&
-    (!isStepQuest || hasValidSteps),
+    (!isTrackedQuest || hasValidTarget),
   );
-
-  const saveLabel = isEditing ? "Save Changes" : "Save Quest";
 
   function handleAttributeChange(value) {
     setAttribute(value);
 
     if (value !== "Endurance") {
       setQuestType("manual");
-      setTargetSteps("");
+      setTargetInput("");
     }
   }
 
   function handleQuestTypeChange(value) {
     setQuestType(value);
-
-    if (value !== "steps") {
-      setTargetSteps("");
-    }
+    setTargetInput("");
   }
 
   async function handleSave() {
@@ -98,8 +117,8 @@ export default function CreateQuestScreen({ navigation, route }) {
         title,
         description,
         attribute,
-        targetType: isStepQuest ? "steps" : null,
-        targetValue: isStepQuest ? stepsNumber : null,
+        targetType: isTrackedQuest ? questType : null,
+        targetValue: isTrackedQuest ? targetNumber : null,
       };
 
       if (isEditing) {
@@ -181,41 +200,53 @@ export default function CreateQuestScreen({ navigation, route }) {
             >
               <Picker.Item label="Manual" value="manual" />
               <Picker.Item label="Steps" value="steps" />
+              <Picker.Item label="Walking distance" value="distance" />
+              <Picker.Item label="Walking time" value="duration" />
             </Picker>
           </View>
-
-          <Text style={styles.hint}>
-            {isStepQuest
-              ? "Reach your step goal with LevelUp open on the quest details screen."
-              : "Mark the quest as completed after finishing your task."}
-          </Text>
         </>
       )}
 
-      {isStepQuest && (
+      {targetField ? (
         <>
           <AppInput
-            label="Step goal"
-            placeholder="For example, 500"
-            value={targetSteps}
-            onChangeText={setTargetSteps}
+            label={targetField.label}
+            placeholder={targetField.placeholder}
+            value={targetInput}
+            onChangeText={setTargetInput}
             keyboardType="number-pad"
             editable={!isSaving}
             maxLength={10}
           />
 
-          {showStepsError && (
+          <Text style={styles.hint}>{targetField.hint}</Text>
+
+          <Text style={styles.hint}>
+            Keep the quest details screen open while walking.
+          </Text>
+
+          {showTargetError && (
             <Text style={styles.error}>
               Enter a positive whole number up to 2147483647.
             </Text>
           )}
         </>
+      ) : (
+        <Text style={styles.hint}>
+          Mark the quest as completed after finishing your task.
+        </Text>
       )}
 
       <Text style={styles.reward}>Reward: 10 XP</Text>
 
       <AppButton
-        title={isSaving ? "Saving..." : saveLabel}
+        title={
+          isSaving
+            ? "Saving..."
+            : isEditing
+              ? "Save Changes"
+              : "Save Quest"
+        }
         onPress={handleSave}
         disabled={!canSave || isSaving}
       />
@@ -246,7 +277,7 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: theme.fontSize.small,
     lineHeight: 20,
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
   },
   error: {
     color: theme.colors.error,

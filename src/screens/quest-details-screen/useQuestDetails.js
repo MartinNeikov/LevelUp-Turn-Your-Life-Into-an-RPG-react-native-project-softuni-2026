@@ -17,6 +17,12 @@ import {
   startStepQuest,
 } from "../../services/stepQuestService";
 
+import {
+  completeWalkingQuest,
+  saveWalkingProgress,
+  startWalkingQuest,
+} from "../../services/walkingQuestService";
+
 export default function useQuestDetails(questId, questDate) {
   const [quest, setQuest] = useState(null);
   const [dailyQuest, setDailyQuest] = useState(null);
@@ -48,8 +54,6 @@ export default function useQuestDetails(questId, questDate) {
         setPendingAction(activeAction.current?.name ?? null);
 
         try {
-          // Ако се връщаме по време на действие, изчакваме го,
-          // преди да заредим актуалните данни.
           if (activeAction.current) {
             try {
               await activeAction.current.promise;
@@ -92,7 +96,19 @@ export default function useQuestDetails(questId, questDate) {
   );
 
   const isPersonal = Boolean(quest?.owner_id);
-  const isStepQuest = quest?.target_type === "steps";
+
+  const isStepQuest =
+    quest?.attribute === "Endurance" &&
+    quest?.target_type === "steps";
+
+  const isWalkingQuest =
+    quest?.attribute === "Endurance" &&
+    (
+      quest?.target_type === "distance" ||
+      quest?.target_type === "duration"
+    );
+
+  const isTrackedQuest = isStepQuest || isWalkingQuest;
 
   const isManualQuest =
     Boolean(quest) &&
@@ -113,7 +129,10 @@ export default function useQuestDetails(questId, questDate) {
     hasQuestAccess &&
     !startedAt &&
     !completedAt &&
-    (isStepQuest || isPersonal);
+    (
+      (isTrackedQuest && quest.target_value > 0) ||
+      (isPersonal && isManualQuest)
+    );
 
   const canComplete =
     hasQuestAccess &&
@@ -121,7 +140,7 @@ export default function useQuestDetails(questId, questDate) {
     (
       (isManualQuest && (isPersonal ? Boolean(startedAt) : true)) ||
       (
-        isStepQuest &&
+        isTrackedQuest &&
         Boolean(startedAt) &&
         quest.target_value > 0 &&
         savedProgress >= quest.target_value
@@ -179,9 +198,16 @@ export default function useQuestDetails(questId, questDate) {
     if (!canStart) return false;
 
     return runAction("start", "Could not start quest", async (version) => {
-      const startTime = isStepQuest
-        ? await startStepQuest(questId, isPersonal ? null : questDate)
-        : await startPersonalQuest(questId);
+      const date = isPersonal ? null : questDate;
+      let startTime;
+
+      if (isStepQuest) {
+        startTime = await startStepQuest(questId, date);
+      } else if (isWalkingQuest) {
+        startTime = await startWalkingQuest(questId, date);
+      } else {
+        startTime = await startPersonalQuest(questId);
+      }
 
       if (version === requestVersion.current) {
         updateStatus({ started_at: startTime });
@@ -191,21 +217,20 @@ export default function useQuestDetails(questId, questDate) {
 
   async function handleSaveProgress(progress) {
     if (
-      !isStepQuest ||
+      !isTrackedQuest ||
       !hasQuestAccess ||
       !startedAt ||
       completedAt
     ) {
-      throw new Error("This quest is not available for step tracking.");
+      throw new Error("This quest is not available for tracking.");
     }
 
     const version = requestVersion.current;
+    const date = isPersonal ? null : questDate;
 
-    const saved = await saveStepProgress(
-      questId,
-      progress,
-      isPersonal ? null : questDate,
-    );
+    const saved = isStepQuest
+      ? await saveStepProgress(questId, progress, date)
+      : await saveWalkingProgress(questId, progress, date);
 
     if (version === requestVersion.current) {
       if (isPersonal) {
@@ -245,13 +270,13 @@ export default function useQuestDetails(questId, questDate) {
       "complete",
       "Could not complete quest",
       async (version) => {
+        const date = isPersonal ? null : questDate;
         let completionTime;
 
         if (isStepQuest) {
-          completionTime = await completeStepQuest(
-            questId,
-            isPersonal ? null : questDate,
-          );
+          completionTime = await completeStepQuest(questId, date);
+        } else if (isWalkingQuest) {
+          completionTime = await completeWalkingQuest(questId, date);
         } else if (isPersonal) {
           completionTime = await completePersonalQuest(questId);
         } else {
@@ -279,6 +304,8 @@ export default function useQuestDetails(questId, questDate) {
     errorMessage,
     isPersonal,
     isStepQuest,
+    isWalkingQuest,
+    isTrackedQuest,
     startedAt,
     completedAt,
     savedProgress,

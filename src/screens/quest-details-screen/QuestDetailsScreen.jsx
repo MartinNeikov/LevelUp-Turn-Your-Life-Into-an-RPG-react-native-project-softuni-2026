@@ -3,6 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import StepQuestTracker from "../../components/quest-progress/StepQuestTracker";
+import WalkingQuestTracker from "../../components/quest-progress/WalkingQuestTracker";
 import QuestDetailsCard from "./QuestDetailsCard";
 import useQuestDetails from "./useQuestDetails";
 import { commonStyles } from "../../theme/commonStyles";
@@ -18,6 +19,7 @@ export default function QuestDetailsScreen({ route, navigation }) {
     isLoading,
     errorMessage,
     isStepQuest,
+    isWalkingQuest,
     startedAt,
     completedAt,
     savedProgress,
@@ -31,12 +33,14 @@ export default function QuestDetailsScreen({ route, navigation }) {
     handleDeleteQuest,
   } = useQuestDetails(questId, questDate);
 
-  const showStepTracker =
+  const canTrack =
     isFocused &&
     !isLoading &&
-    isStepQuest &&
+    Boolean(quest) &&
     Boolean(startedAt) &&
     !completedAt;
+
+  const trackerKey = `${questId}-${questDate ?? "personal"}`;
 
   function handleEditQuest() {
     if (!canManage || pendingAction) return;
@@ -99,10 +103,20 @@ export default function QuestDetailsScreen({ route, navigation }) {
               onDelete={confirmDeleteQuest}
             />
 
-            {showStepTracker && (
+            {canTrack && isStepQuest && (
               <StepQuestTracker
-                key={`${questId}-${questDate ?? "personal"}`}
+                key={`steps-${trackerKey}`}
                 targetSteps={quest.target_value}
+                savedProgress={savedProgress}
+                onSaveProgress={handleSaveProgress}
+              />
+            )}
+
+            {canTrack && isWalkingQuest && (
+              <WalkingQuestTracker
+                key={`walking-${trackerKey}`}
+                targetType={quest.target_type}
+                targetValue={quest.target_value}
                 savedProgress={savedProgress}
                 onSaveProgress={handleSaveProgress}
               />

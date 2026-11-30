@@ -9,9 +9,10 @@ function formatTarget(targetType, targetValue) {
   }
 
   if (targetType === "duration") {
-    return targetValue % 60 === 0
-      ? `${targetValue / 60} min`
-      : `${targetValue} sec`;
+    const minutes = Math.floor(targetValue / 60);
+    const seconds = targetValue % 60;
+
+    return `${minutes}:${String(seconds).padStart(2, "0")} walking`;
   }
 
   if (targetType === "distance") {
@@ -36,12 +37,36 @@ export default function QuestDetailsCard({
   onDelete,
 }) {
   const target = formatTarget(quest.target_type, quest.target_value);
-  const isStepQuest = quest.target_type === "steps";
-  const isCompletedPersonalQuest = Boolean(quest.owner_id && completedAt);
+
+  const isTrackedQuest =
+    quest.attribute === "Endurance" &&
+    ["steps", "distance", "duration"].includes(quest.target_type);
+
+  const isCompletedPersonalQuest = Boolean(
+    quest.owner_id && completedAt,
+  );
+
   const isBusy = pendingAction !== null;
 
   const showCompleteButton =
-    canComplete || (isStepQuest && !canStart && !completedAt);
+    !completedAt &&
+    (
+      canComplete ||
+      (isTrackedQuest && !canStart)
+    );
+
+  let progressHint = "Reach the goal and wait for your progress to save.";
+
+  if (quest.target_type === "steps") {
+    progressHint =
+      "Reach the step goal and wait for your progress to save.";
+  } else if (quest.target_type === "distance") {
+    progressHint =
+      "Walk the required distance with this screen open. Progress saves automatically.";
+  } else if (quest.target_type === "duration") {
+    progressHint =
+      "Walk with this screen open. Time counts for GPS segments detected as walking.";
+  }
 
   return (
     <View style={styles.card}>
@@ -75,7 +100,9 @@ export default function QuestDetailsCard({
 
       {canStart && (
         <AppButton
-          title={pendingAction === "start" ? "Starting..." : "Start Quest"}
+          title={
+            pendingAction === "start" ? "Starting..." : "Start Quest"
+          }
           onPress={onStart}
           disabled={isBusy}
         />
@@ -91,7 +118,11 @@ export default function QuestDetailsCard({
           />
 
           <AppButton
-            title={pendingAction === "delete" ? "Deleting..." : "Delete Quest"}
+            title={
+              pendingAction === "delete"
+                ? "Deleting..."
+                : "Delete Quest"
+            }
             variant="secondary"
             onPress={onDelete}
             disabled={isBusy}
@@ -111,10 +142,8 @@ export default function QuestDetailsCard({
             disabled={isBusy || !canComplete}
           />
 
-          {isStepQuest && !canComplete && (
-            <Text style={styles.hint}>
-              Reach the step goal and save your progress to complete this quest.
-            </Text>
+          {isTrackedQuest && !canComplete && (
+            <Text style={styles.hint}>{progressHint}</Text>
           )}
         </>
       )}
