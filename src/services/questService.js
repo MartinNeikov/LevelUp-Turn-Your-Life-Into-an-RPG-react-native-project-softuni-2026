@@ -88,16 +88,7 @@ export async function createPersonalQuest({
 }) {
   validateQuestTarget(attribute, targetType, targetValue);
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getUser();
-
-  if (authError) throw authError;
-
-  const user = authData.user;
-
-  if (!user) {
-    throw new Error("Sign in to create a quest.");
-  }
+  const user = await getCurrentUser();
 
   const { error } = await supabase.from("quests").insert({
     title: title.trim(),
@@ -113,21 +104,13 @@ export async function createPersonalQuest({
 }
 
 export async function getPersonalQuests() {
-  const { data: authData, error: authError } =
-    await supabase.auth.getUser();
-
-  if (authError) throw authError;
-
-  const user = authData.user;
-
-  if (!user) {
-    throw new Error("Sign in to view your quests.");
-  }
+  const user = await getCurrentUser();
 
   const { data, error } = await supabase
     .from("quests")
-    .select("id, title, attribute, xp")
+    .select("id, title, attribute, xp, started_at")
     .eq("owner_id", user.id)
+    .is("completed_at", null)
     .order("title")
     .order("id");
 
@@ -137,12 +120,15 @@ export async function getPersonalQuests() {
 }
 
 export async function getFinishedQuests() {
+  const user = await getCurrentUser();
+  const now = new Date();
+
   const dateParts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Sofia",
     year: "numeric",
     month: "numeric",
     day: "numeric",
-  }).formatToParts(new Date());
+  }).formatToParts(now);
 
   const { year, month, day } = Object.fromEntries(
     dateParts.map(({ type, value }) => [type, value]),
@@ -155,24 +141,54 @@ export async function getFinishedQuests() {
   const firstDay = new Date(today);
   firstDay.setUTCDate(firstDay.getUTCDate() - 6);
 
-  const { data, error } = await supabase
-    .from("daily_quests")
-    .select(
-      "quest_id, quest_date, completed_at, xp_awarded, quests(title, attribute)",
-    )
-    .not("completed_at", "is", null)
-    .gte("quest_date", firstDay.toISOString().slice(0, 10))
-    .lte("quest_date", today.toISOString().slice(0, 10))
-    .order("completed_at", { ascending: false });
+  const personalCutoff = new Date(
+    now.getTime() - 24 * 60 * 60 * 1000,
+  ).toISOString();
 
-  if (error) throw error;
+  const [dailyResult, personalResult] = await Promise.all([
+    supabase
+      .from("daily_quests")
+      .select(
+        "quest_id, quest_date, completed_at, xp_awarded, quests(title, attribute)",
+      )
+      .eq("user_id", user.id)
+      .not("completed_at", "is", null)
+      .gte("quest_date", firstDay.toISOString().slice(0, 10))
+      .lte("quest_date", today.toISOString().slice(0, 10))
+      .order("completed_at", { ascending: false }),
 
-  return data.map(({ quests: quest, ...entry }) => ({
-    ...entry,
-    title: quest?.title ?? "Quest",
-    attribute: quest?.attribute,
-    xp: entry.xp_awarded,
+    supabase
+      .from("quests")
+      .select("id, title, attribute, xp, completed_at")
+      .eq("owner_id", user.id)
+      .not("completed_at", "is", null)
+      .gte("completed_at", personalCutoff)
+      .order("completed_at", { ascending: false }),
+  ]);
+
+  if (dailyResult.error) throw dailyResult.error;
+  if (personalResult.error) throw personalResult.error;
+
+  const dailyQuests = dailyResult.data.map(
+    ({ quests: quest, ...entry }) => ({
+      ...entry,
+      title: quest?.title ?? "Quest",
+      attribute: quest?.attribute,
+      xp: entry.xp_awarded,
+      source: "daily",
+    }),
+  );
+
+  const personalQuests = personalResult.data.map((quest) => ({
+    ...quest,
+    source: "personal",
   }));
+
+  return [...dailyQuests, ...personalQuests].sort(
+    (first, second) =>
+      new Date(second.completed_at).getTime() -
+      new Date(first.completed_at).getTime(),
+  );
 }
 
 export async function startPersonalQuest(questId) {
@@ -246,6 +262,18 @@ export async function deletePersonalQuest(questId) {
   if (!data) {
     throw new Error("This quest is no longer available to delete.");
   }
+}
+
+async function getCurrentUser() {
+  const { data, error } = await supabase.auth.getUser();
+
+  if (error) throw error;
+
+  if (!data.user) {
+    throw new Error("Please sign in to access your quests.");
+  }
+
+  return data.user;
 }
 
 function validateQuestTarget(attribute, targetType, targetValue) {

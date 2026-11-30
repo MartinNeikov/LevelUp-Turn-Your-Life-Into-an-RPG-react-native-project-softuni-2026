@@ -8,35 +8,43 @@ import {
   getFinishedQuests,
   getPersonalQuests,
 } from "../../services/questService";
+
 import QuestCard from "./QuestCard";
 import QuestTabs from "./QuestTabs";
 import { commonStyles } from "../../theme/commonStyles";
 import { theme } from "../../theme/theme";
 
 const SECTIONS = [
-  { id: "daily", label: "Daily Quests", empty: "You're all caught up." },
+  {
+    id: "daily",
+    label: "Daily Quests",
+    empty: "You're all caught up.",
+  },
   {
     id: "personal",
     label: "Personal Quests",
-    empty: "No personal quests yet.",
+    empty: "No active personal quests.",
   },
   {
     id: "finished",
     label: "Finished Quests",
-    empty: "No quests finished in the last 7 days.",
+    empty: "No completed quests in the available history.",
   },
 ];
 
 export default function QuestsScreen({ navigation }) {
   const [activeSection, setActiveSection] = useState(SECTIONS[0]);
+
   const [quests, setQuests] = useState({
     daily: [],
     personal: [],
     finished: [],
   });
+
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
   const requestId = useRef(0);
 
   const loadQuests = useCallback(async () => {
@@ -83,9 +91,16 @@ export default function QuestsScreen({ navigation }) {
 
   const isDaily = activeSection.id === "daily";
   const isFinished = activeSection.id === "finished";
-  const pendingDaily = quests.daily.filter((quest) => !quest.completed_at);
+
+  const pendingDaily = quests.daily.filter(
+    (quest) => !quest.completed_at,
+  );
+
   const completedToday = quests.daily.length - pendingDaily.length;
-  const visibleQuests = isDaily ? pendingDaily : quests[activeSection.id];
+  const visibleQuests = isDaily
+    ? pendingDaily
+    : quests[activeSection.id];
+
   const errorMessage = errors[activeSection.id];
 
   function handleRefresh() {
@@ -104,6 +119,14 @@ export default function QuestsScreen({ navigation }) {
       questDate: quest.quest_date,
       title: quest.title,
     });
+  }
+
+  function getQuestKey(quest) {
+    if (quest.quest_id) {
+      return `daily-${quest.quest_date}-${quest.quest_id}`;
+    }
+
+    return `personal-${quest.id}`;
   }
 
   return (
@@ -135,21 +158,30 @@ export default function QuestsScreen({ navigation }) {
       <FlatList
         key={activeSection.id}
         data={isLoading ? [] : visibleQuests}
-        keyExtractor={(quest) =>
-          quest.quest_id ? `${quest.quest_date}-${quest.quest_id}` : quest.id
-        }
+        keyExtractor={getQuestKey}
         refreshing={isRefreshing}
         onRefresh={handleRefresh}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <>
+          <View style={styles.listHeader}>
             {isDaily && quests.daily.length > 0 && (
               <Text style={styles.message}>
                 {completedToday} / {quests.daily.length} completed
               </Text>
             )}
-            {errorMessage && <Text style={styles.error}>{errorMessage}</Text>}
-          </>
+
+            {isFinished && (
+              <Text style={styles.message}>
+                Daily quests: last 7 calendar days.
+                {"\n"}
+                Personal quests: last 24 hours after completion.
+              </Text>
+            )}
+
+            {errorMessage && (
+              <Text style={styles.error}>{errorMessage}</Text>
+            )}
+          </View>
         }
         ListEmptyComponent={
           errorMessage ? null : (
@@ -206,9 +238,13 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing.xl,
     gap: 10,
   },
+  listHeader: {
+    gap: theme.spacing.sm,
+  },
   message: {
     color: theme.colors.textSecondary,
     fontSize: theme.fontSize.small,
+    lineHeight: 20,
   },
   error: {
     color: theme.colors.error,

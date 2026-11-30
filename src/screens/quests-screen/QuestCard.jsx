@@ -2,12 +2,40 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { theme } from "../../theme/theme";
 
-export default function QuestCard({ quest, showCompletion, onPress }) {
+function formatCompletionDate(completedAt) {
+  if (!completedAt) return "";
+
+  const date = new Date(completedAt);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Sofia",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export default function QuestCard({
+  quest,
+  showCompletion,
+  onPress,
+}) {
+  const completionDate = formatCompletionDate(quest.completed_at);
+
+  const questType =
+    quest.source === "personal" ? "Personal" : "Daily";
+
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.card,
+        pressed && styles.pressed,
+      ]}
     >
       <View style={styles.body}>
         <Text style={styles.title}>{quest.title}</Text>
@@ -17,12 +45,24 @@ export default function QuestCard({ quest, showCompletion, onPress }) {
         )}
 
         {showCompletion && (
-          <Text style={styles.completed}>✓ Completed · {quest.quest_date}</Text>
+          <>
+            <Text style={styles.completed}>✓ Completed</Text>
+
+            <Text style={styles.details}>
+              {questType}
+              {completionDate ? ` · ${completionDate}` : ""}
+            </Text>
+          </>
         )}
       </View>
 
-      {quest.xp != null && <Text style={styles.xp}>+{quest.xp} XP</Text>}
-      <Text style={styles.chevron} accessible={false}></Text>
+      {quest.xp != null && (
+        <Text style={styles.xp}>+{quest.xp} XP</Text>
+      )}
+
+      <Text style={styles.chevron} accessible={false}>
+        ›
+      </Text>
     </Pressable>
   );
 }
@@ -53,6 +93,11 @@ const styles = StyleSheet.create({
   },
   completed: {
     color: theme.colors.success,
+    fontSize: theme.fontSize.caption,
+    fontWeight: "600",
+  },
+  details: {
+    color: theme.colors.textMuted,
     fontSize: theme.fontSize.caption,
   },
   xp: {
