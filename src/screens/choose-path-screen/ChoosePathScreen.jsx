@@ -1,58 +1,94 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, StyleSheet, Text } from "react-native";
 
 import { saveFocusAttributes } from "../../api/auth/saveFocusAttributes";
+import { useAuth } from "../../contexts/AuthContext";
+
 import AppButton from "../../components/app-button/AppButton";
 import AttributeCard from "../../components/attribute-card/AttributeCard";
 import AuthLayout from "../../layouts/auth-layout/AuthLayout";
+
 import { commonStyles } from "../../theme/commonStyles";
 import { theme } from "../../theme/theme";
 
-export default function ChoosePathScreen({ navigation }) {
-  const [isStrengthFocused, setIsStrengthFocused] = useState(false);
-  const [isIntelligenceFocused, setIsIntelligenceFocused] = useState(false);
-  const [isDisciplineFocused, setIsDisciplineFocused] = useState(false);
-  const [isEnduranceFocused, setIsEnduranceFocused] = useState(false);
-  const [isCharismaFocused, setIsCharismaFocused] = useState(false);
-  const [isCreativityFocused, setIsCreativityFocused] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+const ATTRIBUTES = [
+  {
+    name: "Strength",
+    description: "Fitness, sports, and movement",
+  },
+  {
+    name: "Intelligence",
+    description: "Learning, reading, and new skills",
+  },
+  {
+    name: "Discipline",
+    description: "Habits, consistency, and productivity",
+  },
+  {
+    name: "Endurance",
+    description: "Stamina, walking, and sustained activity",
+  },
+  {
+    name: "Charisma",
+    description: "Communication and social skills",
+  },
+  {
+    name: "Creativity",
+    description: "Art, imagination, and creative projects",
+  },
+];
 
-  const selectedAttributes = Object.entries({
-    Strength: isStrengthFocused,
-    Intelligence: isIntelligenceFocused,
-    Discipline: isDisciplineFocused,
-    Endurance: isEnduranceFocused,
-    Charisma: isCharismaFocused,
-    Creativity: isCreativityFocused,
-  })
-    .filter(([, isFocused]) => isFocused)
-    .map(([name]) => name);
+export default function ChoosePathScreen() {
+  const { selectedAttributes: storedAttributes } = useAuth();
+
+  const [selectedAttributes, setSelectedAttributes] = useState(() =>
+    [...new Set(storedAttributes)].filter((name) =>
+      ATTRIBUTES.some((attribute) => attribute.name === name),
+    ).slice(0, 3),
+  );
+
+  const [isSaving, setIsSaving] = useState(false);
+  const saving = useRef(false);
 
   const selectedCount = selectedAttributes.length;
   const canContinue = selectedCount >= 2 && selectedCount <= 3;
 
-  async function continueHandler() {
-    if (!canContinue || isSaving) {
-      return;
-    }
+  function handleAttributeChange(name, isSelected) {
+    if (saving.current) return;
 
+    setSelectedAttributes((current) => {
+      if (!isSelected) {
+        return current.filter((attribute) => attribute !== name);
+      }
+
+      if (current.includes(name) || current.length >= 3) {
+        return current;
+      }
+
+      return [...current, name];
+    });
+  }
+
+  async function continueHandler() {
+    if (!canContinue || saving.current) return;
+
+    saving.current = true;
     setIsSaving(true);
 
     try {
       const { error } = await saveFocusAttributes(selectedAttributes);
 
-      if (error) {
-        Alert.alert("Could not save your choices", error.message);
-        return;
-      }
+      if (error) throw error;
 
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Home", params: { selectedAttributes } }],
-      });
-    } catch {
-      Alert.alert("Could not save your choices", "Please try again.");
+      // Supabase изпраща USER_UPDATED.
+      // AuthContext обновява сесията и навигаторът показва Home.
+    } catch (error) {
+      Alert.alert(
+        "Could not save your choices",
+        error.message || "Please try again.",
+      );
     } finally {
+      saving.current = false;
       setIsSaving(false);
     }
   }
@@ -68,53 +104,24 @@ export default function ChoosePathScreen({ navigation }) {
 
       <Text style={styles.counter}>Selected: {selectedCount}/3</Text>
 
-      <AttributeCard
-        title="Strength"
-        description="Fitness, sports, and movement"
-        value={isStrengthFocused}
-        onValueChange={setIsStrengthFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isStrengthFocused)}
-      />
+      {ATTRIBUTES.map((attribute) => {
+        const isSelected = selectedAttributes.includes(attribute.name);
 
-      <AttributeCard
-        title="Intelligence"
-        description="Learning, reading, and new skills"
-        value={isIntelligenceFocused}
-        onValueChange={setIsIntelligenceFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isIntelligenceFocused)}
-      />
-
-      <AttributeCard
-        title="Discipline"
-        description="Habits, consistency, and productivity"
-        value={isDisciplineFocused}
-        onValueChange={setIsDisciplineFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isDisciplineFocused)}
-      />
-
-      <AttributeCard
-        title="Endurance"
-        description="Stamina, walking, and sustained activity"
-        value={isEnduranceFocused}
-        onValueChange={setIsEnduranceFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isEnduranceFocused)}
-      />
-
-      <AttributeCard
-        title="Charisma"
-        description="Communication and social skills"
-        value={isCharismaFocused}
-        onValueChange={setIsCharismaFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isCharismaFocused)}
-      />
-
-      <AttributeCard
-        title="Creativity"
-        description="Art, imagination, and creative projects"
-        value={isCreativityFocused}
-        onValueChange={setIsCreativityFocused}
-        disabled={isSaving || (selectedCount >= 3 && !isCreativityFocused)}
-      />
+        return (
+          <AttributeCard
+            key={attribute.name}
+            title={attribute.name}
+            description={attribute.description}
+            value={isSelected}
+            onValueChange={(value) =>
+              handleAttributeChange(attribute.name, value)
+            }
+            disabled={
+              isSaving || (selectedCount >= 3 && !isSelected)
+            }
+          />
+        );
+      })}
 
       <AppButton
         title={isSaving ? "Saving..." : "Continue"}

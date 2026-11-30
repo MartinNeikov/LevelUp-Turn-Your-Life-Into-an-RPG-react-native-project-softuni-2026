@@ -1,26 +1,30 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Text, View } from "react-native";
+
+import { register } from "../../api/auth/register/register";
+import { logout } from "../../api/auth/logout/logout";
+import { useAuth } from "../../contexts/AuthContext";
 
 import AppButton from "../../components/app-button/AppButton";
 import AppInput from "../../components/app-input/AppInput";
 import AuthLayout from "../../layouts/auth-layout/AuthLayout";
 
-import { register } from "../../api/auth/register/register";
-import { logout } from "../../api/auth/logout/logout";
 import { validateRegistration } from "../../validation/registerValidation";
 import { commonStyles } from "../../theme/commonStyles";
 
 export default function RegisterScreen({ navigation }) {
+  const { runWithoutAuthRedirect } = useAuth();
+
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const submitting = useRef(false);
+
   async function registerHandler() {
-    if (isSubmitting) {
-      return;
-    }
+    if (submitting.current) return;
 
     const trimmedName = displayName.trim();
     const trimmedEmail = email.trim();
@@ -37,43 +41,61 @@ export default function RegisterScreen({ navigation }) {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
 
     try {
-      const { data, error } = await register({
-        displayName: trimmedName,
-        email: trimmedEmail,
-        password,
-      });
+      const requiresEmailConfirmation = await runWithoutAuthRedirect(
+        async () => {
+          const { data, error } = await register({
+            displayName: trimmedName,
+            email: trimmedEmail,
+            password,
+          });
 
-      if (error) {
-        Alert.alert("Registration failed", error.message);
-        return;
-      }
+          if (error) throw error;
 
-      if (data.session) {
-        const { error: signOutError } = await logout();
+          if (data.session) {
+            const { error: signOutError } = await logout();
 
-        if (signOutError) {
-          Alert.alert(
-            "Account created",
-            "Could not end the automatic session. Please restart the app.",
-          );
-          return;
-        }
+            if (signOutError) {
+              throw new Error(
+                "Your account was created, but the automatic session could not be closed. Please log out before signing in again.",
+              );
+            }
+          }
 
-        navigation.replace("Login");
-        return;
-      }
-
-      Alert.alert(
-        "Check your email",
-        "Confirm your email address before logging in.",
-        [{ text: "OK", onPress: () => navigation.replace("Login") }],
+          return !data.session;
+        },
       );
-    } catch {
-      Alert.alert("Registration failed", "Please try again.");
+
+      if (!navigation.isFocused()) return;
+
+      if (requiresEmailConfirmation) {
+        Alert.alert(
+          "Check your email",
+          "Confirm your email address before logging in.",
+          [
+            {
+              text: "OK",
+              onPress: () => {
+                if (navigation.isFocused()) {
+                  navigation.replace("Login");
+                }
+              },
+            },
+          ],
+        );
+      } else {
+        navigation.replace("Login");
+      }
+    } catch (error) {
+      Alert.alert(
+        "Could not finish registration",
+        error.message || "Please try again.",
+      );
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   }
@@ -93,6 +115,7 @@ export default function RegisterScreen({ navigation }) {
         autoCorrect={false}
         value={displayName}
         onChangeText={setDisplayName}
+        editable={!isSubmitting}
       />
 
       <AppInput
@@ -103,6 +126,7 @@ export default function RegisterScreen({ navigation }) {
         autoCorrect={false}
         value={email}
         onChangeText={setEmail}
+        editable={!isSubmitting}
       />
 
       <AppInput
@@ -113,6 +137,7 @@ export default function RegisterScreen({ navigation }) {
         autoCorrect={false}
         value={password}
         onChangeText={setPassword}
+        editable={!isSubmitting}
       />
 
       <AppInput
@@ -123,6 +148,7 @@ export default function RegisterScreen({ navigation }) {
         autoCorrect={false}
         value={confirmPassword}
         onChangeText={setConfirmPassword}
+        editable={!isSubmitting}
       />
 
       <View style={commonStyles.formActions}>
@@ -135,4 +161,3 @@ export default function RegisterScreen({ navigation }) {
     </AuthLayout>
   );
 }
-

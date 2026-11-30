@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Text, View } from "react-native";
 
 import { login } from "../../api/auth/login/login";
@@ -7,15 +7,15 @@ import AppInput from "../../components/app-input/AppInput";
 import AuthLayout from "../../layouts/auth-layout/AuthLayout";
 import { commonStyles } from "../../theme/commonStyles";
 
-export default function LoginScreen({ navigation }) {
+export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const submitting = useRef(false);
+
   async function loginHandler() {
-    if (isSubmitting) {
-      return;
-    }
+    if (submitting.current) return;
 
     const trimmedEmail = email.trim();
 
@@ -27,35 +27,25 @@ export default function LoginScreen({ navigation }) {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
 
     try {
-      const { data, error } = await login({
+      const { error } = await login({
         email: trimmedEmail,
         password,
       });
 
       if (error) {
         Alert.alert("Login failed", error.message);
-        return;
       }
-
-      const selectedAttributes = data.user?.user_metadata?.focus_attributes;
-      const hasChosenPath =
-        Array.isArray(selectedAttributes) &&
-        (selectedAttributes.length === 2 || selectedAttributes.length === 3);
-
-      navigation.reset({
-        index: 0,
-        routes: [
-          hasChosenPath
-            ? { name: "Home", params: { selectedAttributes } }
-            : { name: "ChoosePath" },
-        ],
-      });
-    } catch {
-      Alert.alert("Login failed", "Please try again.");
+    } catch (error) {
+      Alert.alert(
+        "Login failed",
+        error.message || "Please try again.",
+      );
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   }
@@ -76,6 +66,7 @@ export default function LoginScreen({ navigation }) {
         autoCorrect={false}
         value={email}
         onChangeText={setEmail}
+        editable={!isSubmitting}
       />
 
       <AppInput
@@ -86,6 +77,7 @@ export default function LoginScreen({ navigation }) {
         autoCorrect={false}
         value={password}
         onChangeText={setPassword}
+        editable={!isSubmitting}
       />
 
       <View style={commonStyles.formActions}>
@@ -98,4 +90,3 @@ export default function LoginScreen({ navigation }) {
     </AuthLayout>
   );
 }
-

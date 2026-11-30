@@ -17,7 +17,7 @@ import { getPlayerStats } from "../../services/playerProgressService";
 import { commonStyles } from "../../theme/commonStyles";
 import { theme } from "../../theme/theme";
 
-export default function ProfileScreen({ navigation }) {
+export default function ProfileScreen() {
   const [stats, setStats] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -71,10 +71,8 @@ export default function ProfileScreen({ navigation }) {
 
       if (error) throw error;
 
-      navigation.getParent().reset({
-        index: 0,
-        routes: [{ name: "Welcome" }],
-      });
+      // AuthContext получава SIGNED_OUT.
+      // Навигаторът премахва вътрешните екрани и показва Welcome.
     } catch (error) {
       Alert.alert(
         "Logout failed",
