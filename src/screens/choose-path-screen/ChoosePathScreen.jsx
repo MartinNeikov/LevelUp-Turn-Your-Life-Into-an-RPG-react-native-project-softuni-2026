@@ -79,9 +79,7 @@ export default function ChoosePathScreen() {
       const { error } = await saveFocusAttributes(selectedAttributes);
 
       if (error) throw error;
-
-      // Supabase изпраща USER_UPDATED.
-      // AuthContext обновява сесията и навигаторът показва Home.
+    
     } catch (error) {
       Alert.alert(
         "Could not save your choices",

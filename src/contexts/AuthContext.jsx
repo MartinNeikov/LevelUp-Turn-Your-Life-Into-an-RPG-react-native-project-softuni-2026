@@ -83,9 +83,7 @@ export function AuthProvider({ children }) {
       subscription.unsubscribe();
     };
   }, []);
-
-  // При регистрация изчакваме signup + logout да приключат,
-  // преди навигаторът да реагира на временната автоматична сесия.
+  
   const runWithoutAuthRedirect = useCallback(async (operation) => {
     if (pauseSessionUpdates.current) {
       throw new Error("Another authentication operation is in progress.");

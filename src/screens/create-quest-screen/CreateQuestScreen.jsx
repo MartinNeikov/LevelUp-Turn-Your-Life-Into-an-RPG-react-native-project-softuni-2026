@@ -222,7 +222,7 @@ export default function CreateQuestScreen({ navigation, route }) {
           <Text style={styles.hint}>{targetField.hint}</Text>
 
           <Text style={styles.hint}>
-            Keep the quest details screen open while walking.
+            Keep the app open in the foreground while walking. You can switch between screens.
           </Text>
 
           {showTargetError && (

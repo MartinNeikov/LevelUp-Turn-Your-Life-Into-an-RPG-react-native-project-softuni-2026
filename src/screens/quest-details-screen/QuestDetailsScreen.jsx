@@ -1,28 +1,30 @@
-import { useIsFocused } from "@react-navigation/native";
-import { Alert, ScrollView, StyleSheet, Text } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import StepQuestTracker from "../../components/quest-progress/StepQuestTracker";
-import WalkingQuestTracker from "../../components/quest-progress/WalkingQuestTracker";
+import AppButton from "../../components/app-button/AppButton";
+import QuestProgress from "../../components/quest-progress/QuestProgress";
+
 import QuestDetailsCard from "./QuestDetailsCard";
 import useQuestDetails from "./useQuestDetails";
+
 import { commonStyles } from "../../theme/commonStyles";
 import { theme } from "../../theme/theme";
 
 export default function QuestDetailsScreen({ route, navigation }) {
   const questId = route.params?.questId;
   const questDate = route.params?.questDate;
-  const isFocused = useIsFocused();
 
   const {
     quest,
     isLoading,
     errorMessage,
-    isStepQuest,
-    isWalkingQuest,
+    isTrackedQuest,
     startedAt,
     completedAt,
-    savedProgress,
+    currentProgress,
+    trackingError,
+    isCheckingTracking,
+    isMoving,
     canManage,
     canStart,
     canComplete,
@@ -33,14 +35,11 @@ export default function QuestDetailsScreen({ route, navigation }) {
     handleDeleteQuest,
   } = useQuestDetails(questId, questDate);
 
-  const canTrack =
-    isFocused &&
-    !isLoading &&
+  const showProgress =
     Boolean(quest) &&
+    isTrackedQuest &&
     Boolean(startedAt) &&
     !completedAt;
-
-  const trackerKey = `${questId}-${questDate ?? "personal"}`;
 
   function handleEditQuest() {
     if (!canManage || pendingAction) return;
@@ -83,6 +82,17 @@ export default function QuestDetailsScreen({ route, navigation }) {
     );
   }
 
+  async function retrySaving() {
+    try {
+      await handleSaveProgress();
+    } catch (error) {
+      Alert.alert(
+        "Could not save progress",
+        error.message || "Please try again.",
+      );
+    }
+  }
+
   return (
     <SafeAreaView style={commonStyles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -103,23 +113,30 @@ export default function QuestDetailsScreen({ route, navigation }) {
               onDelete={confirmDeleteQuest}
             />
 
-            {canTrack && isStepQuest && (
-              <StepQuestTracker
-                key={`steps-${trackerKey}`}
-                targetSteps={quest.target_value}
-                savedProgress={savedProgress}
-                onSaveProgress={handleSaveProgress}
-              />
-            )}
+            {showProgress && (
+              <View style={styles.progressSection}>
+                <QuestProgress
+                  progressValue={currentProgress}
+                  targetValue={quest.target_value}
+                  targetType={quest.target_type}
+                  isChecking={isCheckingTracking}
+                  isMoving={isMoving}
+                  errorMessage={trackingError}
+                />
 
-            {canTrack && isWalkingQuest && (
-              <WalkingQuestTracker
-                key={`walking-${trackerKey}`}
-                targetType={quest.target_type}
-                targetValue={quest.target_value}
-                savedProgress={savedProgress}
-                onSaveProgress={handleSaveProgress}
-              />
+                <Text style={styles.hint}>
+                  Tracking continues across screens while the app is
+                  open in the foreground.
+                </Text>
+
+                {trackingError !== "" && (
+                  <AppButton
+                    title="Retry saving"
+                    variant="secondary"
+                    onPress={retrySaving}
+                  />
+                )}
+              </View>
             )}
           </>
         ) : (
@@ -137,8 +154,16 @@ const styles = StyleSheet.create({
     padding: theme.spacing.xl,
     gap: theme.spacing.md,
   },
+  progressSection: {
+    gap: theme.spacing.md,
+  },
   message: {
     color: theme.colors.text,
     fontSize: theme.fontSize.body,
+  },
+  hint: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSize.small,
+    lineHeight: 20,
   },
 });

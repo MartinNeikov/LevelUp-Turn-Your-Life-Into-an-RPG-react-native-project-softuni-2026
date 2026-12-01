@@ -70,9 +70,7 @@ export default function ProfileScreen() {
       const { error } = await logout();
 
       if (error) throw error;
-
-      // AuthContext получава SIGNED_OUT.
-      // Навигаторът премахва вътрешните екрани и показва Welcome.
+     
     } catch (error) {
       Alert.alert(
         "Logout failed",

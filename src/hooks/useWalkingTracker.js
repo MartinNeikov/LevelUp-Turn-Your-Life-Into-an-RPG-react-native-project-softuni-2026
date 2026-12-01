@@ -168,7 +168,6 @@ export default function useWalkingTracker(isTracking) {
               (previousPosition.coords.accuracy + coords.accuracy) / 4,
             );
 
-            // Изчакваме достатъчно преместване, за да намалим GPS шума.
             if (distance < minimumDistance) return;
 
             const speed = distance / elapsedSeconds;

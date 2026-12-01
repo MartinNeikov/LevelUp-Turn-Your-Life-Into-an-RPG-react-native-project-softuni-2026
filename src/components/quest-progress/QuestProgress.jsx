@@ -50,7 +50,8 @@ export default function QuestProgress({
         ? "Walking distance"
         : "Step progress";
 
-  let message = "Keep this quest screen open while walking.";
+  let message =
+  "Keep the app open in the foreground while walking. You can switch between screens.";
 
   if (isCompleted) {
     message = "Goal reached! Waiting for saved progress before completion.";

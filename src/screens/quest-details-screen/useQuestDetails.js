@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { Alert } from "react-native";
 
+import { useQuestTracking } from "../../contexts/QuestTrackingContext";
+import { getTrackingKey } from "../../services/questTrackingService";
+
 import {
   completeDailyQuest,
   completePersonalQuest,
@@ -13,17 +16,28 @@ import {
 
 import {
   completeStepQuest,
-  saveStepProgress,
   startStepQuest,
 } from "../../services/stepQuestService";
 
 import {
   completeWalkingQuest,
-  saveWalkingProgress,
   startWalkingQuest,
 } from "../../services/walkingQuestService";
 
 export default function useQuestDetails(questId, questDate) {
+  const {
+    quests: trackedQuests,
+    refreshQuests,
+    saveQuestProgress,
+    removeQuest,
+    loadError,
+    stepError,
+    gpsError,
+    isCheckingSteps,
+    isCheckingGps,
+    isMoving,
+  } = useQuestTracking();
+
   const [quest, setQuest] = useState(null);
   const [dailyQuest, setDailyQuest] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -57,9 +71,7 @@ export default function useQuestDetails(questId, questDate) {
           if (activeAction.current) {
             try {
               await activeAction.current.promise;
-            } catch {
-              // Зареждаме състоянието и при неуспешно действие.
-            }
+            } catch {}
           }
 
           if (version !== requestVersion.current) return;
@@ -75,6 +87,8 @@ export default function useQuestDetails(questId, questDate) {
 
           setQuest(questData);
           setDailyQuest(dailyQuestData);
+
+          refreshQuests().catch(() => {});
         } catch (error) {
           if (version !== requestVersion.current) return;
 
@@ -92,10 +106,11 @@ export default function useQuestDetails(questId, questDate) {
       return () => {
         requestVersion.current += 1;
       };
-    }, [questId, questDate]),
+    }, [questId, questDate, refreshQuests]),
   );
 
   const isPersonal = Boolean(quest?.owner_id);
+  const date = isPersonal ? null : questDate;
 
   const isStepQuest =
     quest?.attribute === "Endurance" &&
@@ -118,7 +133,34 @@ export default function useQuestDetails(questId, questDate) {
   const status = isPersonal ? quest : dailyQuest;
   const startedAt = status?.started_at ?? null;
   const completedAt = status?.completed_at ?? null;
-  const savedProgress = status?.progress_value ?? 0;
+
+  const trackingKey = getTrackingKey(questId, date);
+
+  const trackingEntry = trackedQuests.find(
+    (entry) => entry.key === trackingKey,
+  );
+
+  const savedProgress = Math.max(
+    Number(status?.progress_value) || 0,
+    trackingEntry?.savedProgress ?? 0,
+  );
+
+  const currentProgress = Math.max(
+    savedProgress,
+    trackingEntry?.progress ?? 0,
+  );
+
+  const trackingError = [
+    loadError,
+    isStepQuest ? stepError : gpsError,
+    trackingEntry?.saveError,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const isCheckingTracking = isStepQuest
+    ? isCheckingSteps
+    : isCheckingGps;
 
   const hasQuestAccess =
     Boolean(quest) && (isPersonal || Boolean(dailyQuest));
@@ -198,7 +240,6 @@ export default function useQuestDetails(questId, questDate) {
     if (!canStart) return false;
 
     return runAction("start", "Could not start quest", async (version) => {
-      const date = isPersonal ? null : questDate;
       let startTime;
 
       if (isStepQuest) {
@@ -209,13 +250,17 @@ export default function useQuestDetails(questId, questDate) {
         startTime = await startPersonalQuest(questId);
       }
 
-      if (version === requestVersion.current) {
+      if (isMounted.current && version === requestVersion.current) {
         updateStatus({ started_at: startTime });
+      }
+
+      if (isTrackedQuest) {
+        await refreshQuests();
       }
     });
   }
 
-  async function handleSaveProgress(progress) {
+  async function handleSaveProgress() {
     if (
       !isTrackedQuest ||
       !hasQuestAccess ||
@@ -225,42 +270,7 @@ export default function useQuestDetails(questId, questDate) {
       throw new Error("This quest is not available for tracking.");
     }
 
-    const version = requestVersion.current;
-    const date = isPersonal ? null : questDate;
-
-    const saved = isStepQuest
-      ? await saveStepProgress(questId, progress, date)
-      : await saveWalkingProgress(questId, progress, date);
-
-    if (version === requestVersion.current) {
-      if (isPersonal) {
-        setQuest((current) =>
-          current?.id === questId
-            ? {
-                ...current,
-                progress_value: Math.max(
-                  current.progress_value ?? 0,
-                  saved,
-                ),
-              }
-            : current,
-        );
-      } else {
-        setDailyQuest((current) =>
-          current
-            ? {
-                ...current,
-                progress_value: Math.max(
-                  current.progress_value ?? 0,
-                  saved,
-                ),
-              }
-            : current,
-        );
-      }
-    }
-
-    return saved;
+    return saveQuestProgress(questId, date);
   }
 
   async function handleCompleteQuest() {
@@ -270,8 +280,11 @@ export default function useQuestDetails(questId, questDate) {
       "complete",
       "Could not complete quest",
       async (version) => {
-        const date = isPersonal ? null : questDate;
         let completionTime;
+
+        if (isTrackedQuest) {
+          await saveQuestProgress(questId, date);
+        }
 
         if (isStepQuest) {
           completionTime = await completeStepQuest(questId, date);
@@ -283,9 +296,15 @@ export default function useQuestDetails(questId, questDate) {
           completionTime = await completeDailyQuest(questId, questDate);
         }
 
-        if (version === requestVersion.current) {
+        if (isTrackedQuest) {
+          removeQuest(questId, date);
+        }
+
+        if (isMounted.current && version === requestVersion.current) {
           updateStatus({ completed_at: completionTime });
         }
+
+        refreshQuests().catch(() => {});
       },
     );
   }
@@ -309,6 +328,10 @@ export default function useQuestDetails(questId, questDate) {
     startedAt,
     completedAt,
     savedProgress,
+    currentProgress,
+    trackingError,
+    isCheckingTracking,
+    isMoving,
     canManage,
     canStart,
     canComplete,

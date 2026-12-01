@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LevelUp-Turn-Your-Life-Into-an-RPG-react-native-project-softuni-2026",
+    "name": "LevelUp",
     "slug": "level-up-softuni-project-2026",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -33,15 +33,13 @@
         "android.permission.ACCESS_FINE_LOCATION"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#12121F"
       },
       "package": "com.martinneikovsteam.levelupsoftuniproject2026"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon.png"
     },
     "extra": {
       "eas": {
