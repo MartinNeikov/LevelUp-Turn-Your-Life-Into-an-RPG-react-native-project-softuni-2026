@@ -1,4 +1,11 @@
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppButton from "../../components/app-button/AppButton";
@@ -96,6 +103,18 @@ export default function QuestDetailsScreen({ route, navigation }) {
   return (
     <SafeAreaView style={commonStyles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && styles.backButtonPressed,
+          ]}
+        >
+          <Text style={styles.backText}>← Back</Text>
+        </Pressable>
+
         {isLoading ? (
           <Text style={styles.message}>Loading quest...</Text>
         ) : quest ? (
@@ -153,6 +172,22 @@ const styles = StyleSheet.create({
   content: {
     padding: theme.spacing.xl,
     gap: theme.spacing.md,
+  },
+  backButton: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+  },
+  backButtonPressed: {
+    opacity: 0.7,
+  },
+  backText: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSize.body,
+    fontWeight: "600",
   },
   progressSection: {
     gap: theme.spacing.md,
