@@ -4,7 +4,7 @@ LevelUp is a React Native mobile application that turns everyday activities into
 
 ## Android APK
 
-[Download LevelUp for Android](https://expo.dev/accounts/martinneikovs-team/projects/level-up-softuni-project-2026/builds/14621282-6cb9-4b5d-8533-a01c84db1ba5)
+[Download LevelUp for Android](https://expo.dev/accounts/martinneikovs-team/projects/level-up-softuni-project-2026/builds/d06cbf2d-a6d7-4857-83c0-4077eee1a87f)
 
 
 Demo Account : demo@abv.bg 
